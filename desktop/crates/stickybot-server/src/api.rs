@@ -886,12 +886,12 @@ async fn event_kinds(State(st): State<Arc<AppState>>) -> axum::Json<Value> {
     axum::Json(crate::events::kinds_json(&cfg, st.sounds().as_ref()))
 }
 
-/// The Claude Code Stop hook (`claude_hooks.py`): `{"elapsed_s", "cwd", "prompt"}`.
+/// The Claude Code Stop hook (`claude_hooks.py`): `{"elapsed_s", "cwd", "prompt", "summary"}`.
 async fn claude_event(State(st): State<Arc<AppState>>, body: Bytes) -> axum::Json<Value> {
     let b = body_obj(&body);
     let elapsed = b.get("elapsed_s").and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64))).unwrap_or(0);
     let s = |k: &str| b.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let ev = crate::home::claude_finished(&st, elapsed, &s("cwd"), &s("prompt")).await;
+    let ev = crate::home::claude_finished(&st, elapsed, &s("cwd"), &s("prompt"), &s("summary")).await;
     axum::Json(json!({"ok": true, "shown": ev.is_some()}))
 }
 
@@ -2044,6 +2044,7 @@ mod tests {
         for k in ["xp", "streak", "acc", "seed", "greens", "towers"] {
             assert!(w["pet"].get(k).is_some(), "{k}");
         }
+        assert_eq!(h["eventActions"], 1);
         assert_eq!(h["wready"], true);
         assert_eq!(h["buttonActions"], true);
         assert_eq!(h["speak"], true); // the stick's reply view may ask us to read aloud (2.6.0)
@@ -2081,14 +2082,16 @@ mod tests {
 
         let (_, v, _) = call(&app, req("POST", "/api/events/test", Some(json!({"kind": "pr_merged"})), tok)).await;
         let ev = &v["event"];
+        let id = ev["id"].as_str().unwrap();
+        assert!(id.starts_with('e') && id.len() == 17);
         assert_eq!(
             (ev["id"].as_str(), ev["level"].as_str(), ev["icon"].as_str()),
-            (Some("e1"), Some("celebrate"), Some("merge"))
+            (Some(id), Some("celebrate"), Some("merge"))
         );
         let sent: Vec<Value> = stick_lines(&fake).into_iter().filter(|l| l.get("event").is_some()).collect();
         assert_eq!(
             sent,
-            vec![json!({"src": "agent", "event": {"id": "e1", "level": "celebrate", "title": "PR #5507 merged!",
+            vec![json!({"src": "agent", "event": {"id": id, "level": "celebrate", "title": "PR #5507 merged!",
                         "sub": "web - Add stick agent", "icon": "merge", "sound": "applause", "kind": "pr_merged"}})]
         );
         let (_, h, _) = call(&app, req("GET", "/api/events/history?n=5", None, None)).await;
@@ -2099,14 +2102,14 @@ mod tests {
         // the stick says it showed it (the loops: offline in fake mode)
         crate::home::spawn(st.clone());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        fake.notify(&json!({"src": "agent", "evt": "event_shown", "id": "e1"}));
+        fake.notify(&json!({"src": "agent", "evt": "event_shown", "id": id}));
         for _ in 0..50 {
-            if st.home.notifier.shown.lock().unwrap().contains("e1") {
+            if st.home.notifier.shown.lock().unwrap().contains(id) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert!(st.home.notifier.shown.lock().unwrap().contains("e1"));
+        assert!(st.home.notifier.shown.lock().unwrap().contains(id));
         // a kind turned off: nothing
         st.update_config(json!({"event_rules": {"test": "off"}}).as_object().unwrap().clone()).unwrap();
         let (_, v, _) = call(&app, req("POST", "/api/events/test", Some(json!({"kind": "test"})), tok)).await;
@@ -2140,6 +2143,13 @@ mod tests {
         assert_eq!(p1["pet"]["claude"], p0["pet"]["claude"].as_i64().unwrap() + 2);
         assert_eq!(p1["pet"]["xp"], p0["pet"]["xp"].as_i64().unwrap() + 4);
         assert_eq!(p1["pet"]["streak"], 1);
+        // with Claude's last message: its first sentence on the toast, the whole of it for the detail page
+        let summary = "Fixed the flaky login test. The retry loop now waits for the server, and all 40 tests pass.";
+        call(&app, req("POST", "/api/claude-event",
+            Some(json!({"elapsed_s": 245, "cwd": "/Users/a/code/web/", "prompt": "fix the tests", "summary": summary})), tok)).await;
+        let last = stick_lines(&fake).into_iter().rev().find(|l| l.get("event").is_some()).unwrap();
+        assert_eq!(last["event"]["sub"], "took 4 min - Fixed the flaky login test.");
+        assert_eq!(last["event"]["body"], summary);
         assert!(p1["world"]["pet"]["seed"].as_i64().unwrap() > 0);
     }
 

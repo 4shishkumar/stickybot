@@ -1115,7 +1115,7 @@ impl Connector for FakeStick {
             s.connects += 1;
             s.decoder.reset();
             s.last_target = Some(target.clone());
-            Ok((FakeConn { stick: self.clone(), address: target.address.clone() }, rx))
+            Ok((FakeConn { address: target.address.clone(), stick: self.clone() }, rx))
         })
     }
 

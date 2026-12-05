@@ -48,6 +48,27 @@ async def scan(timeout=5.0):
     return sorted(out, key=lambda x: -x["rssi"])
 
 
+def selected_peer(link):
+    """Return the live Bluetooth connection and selection that identify this recipient."""
+    client = getattr(link, "client", None)
+    target = link.target
+    address = getattr(client, "address", "")
+    if (link.connected and not link.paused and address and target
+            and address.casefold() == (target.get("address") or "").casefold()):
+        return client, target
+    return None
+
+
+def peer_current(link, peer):
+    return (peer is not None and link.connected and not link.paused
+            and getattr(link, "client", None) is peer[0] and link.target is peer[1])
+
+
+def pinned_peer_current(link):
+    peer = _peer.get()
+    return peer is None or peer_current(link, peer)
+
+
 class Link:
     """Keeps a connection to the chosen stick. Callbacks:
     on_message(dict) for JSON lines, on_audio(bytes) for audio frames,
@@ -101,7 +122,7 @@ class Link:
         peer = _peer.get()
         if peer and (client is not peer[0] or self.target is not peer[1] or self.paused):
             return False
-        data = (json.dumps(msg, separators=(",", ":")) + "\n").encode()
+        data = (json.dumps(msg, separators=(",", ":"), ensure_ascii="event" not in msg) + "\n").encode()
         try:
             async with self._write_lock:
                 for i in range(0, len(data), CHUNK):
@@ -126,23 +147,28 @@ class Link:
 
     async def send_audio(self, pkts):
         """Sends clip packets in order (write without response; Core Bluetooth paces them)."""
-        if not self.connected:
+        if not self.connected or not pinned_peer_current(self):
             return False
+        client = self.client
         try:
             async with self._write_lock:
                 # Core Bluetooth drops write-without-response packets when its queue is
                 # full and bleak doesn't wait for room, so we check canSendWriteWithoutResponse
                 # ourselves. First and last packets are acknowledged (start / end of a clip).
-                periph = getattr(getattr(self.client, "_backend", None), "_peripheral", None)
+                periph = getattr(getattr(client, "_backend", None), "_peripheral", None)
                 for i, p in enumerate(pkts):
+                    if self.client is not client or not pinned_peer_current(self):
+                        return False
                     if i == 0 or i == len(pkts) - 1 or periph is None:
-                        await self.client.write_gatt_char(AUDIO_IN, p, response=True)
+                        await client.write_gatt_char(AUDIO_IN, p, response=True)
                         continue
                     for _ in range(400):  # up to ~2 s
                         if periph.canSendWriteWithoutResponse():
                             break
                         await asyncio.sleep(0.005)
-                    await self.client.write_gatt_char(AUDIO_IN, p, response=False)
+                    if self.client is not client or not pinned_peer_current(self):
+                        return False
+                    await client.write_gatt_char(AUDIO_IN, p, response=False)
             return True
         except Exception as e:  # noqa: BLE001
             log.warning("audio send failed: %s", e)

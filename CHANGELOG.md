@@ -13,8 +13,24 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 ## [Unreleased]
 
 ### Added
+- Press A on a stick notification to see its sender, repository or subtitle, and message. Tap A
+  again to open its link on the Mac that sent it, hold A to hear the notification, or press B to close.
 - Choose what double B, triple B, A+B and hold B do in **Settings → Buttons & gestures**.
   Save a different layout on each stick, including shortcuts to stick apps, Mac apps and saved quick commands.
+
+### Changed
+- **The Claude brain can no longer change your Mac.** It can't run shell commands or write or edit
+  files, and it never asks for that on the stick: anything outside its read-only tools is refused.
+- The agent knows which folders you shared with it and searches and reads there instead of asking
+  for a path. File search finds files that contain every word you said, in any order ("Q3 budget"
+  finds `q3-budget.md`), and falls back to any of the words.
+- **Stick notifications say who and what.** "priya asked for your review", "alex approved #12",
+  "kim wants changes on #12", "sam merged #12!", "CI failed on #12: lint". Claude Code alerts show
+  what Claude said it did ("took 4 min - Fixed the flaky login test.") instead of repeating your
+  prompt. Events also carry who, the link and a longer text for the stick's detail page.
+
+### Fixed
+- Quitting or starting a second StickyBot (a test build) no longer stops the other one's local model.
 
 ## [2.8.0] - 2026-11-25
 
