@@ -18,6 +18,10 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 - The agent knows which folders you shared with it and searches and reads there instead of asking
   for a path. File search finds files that contain every word you said, in any order ("Q3 budget"
   finds `q3-budget.md`), and falls back to any of the words.
+- **Stick notifications say who and what.** "priya asked for your review", "alex approved #12",
+  "kim wants changes on #12", "sam merged #12!", "CI failed on #12: lint". Claude Code alerts show
+  what Claude said it did ("took 4 min - Fixed the flaky login test.") instead of repeating your
+  prompt. Events also carry who, the link and a longer text for the stick's upcoming detail page.
 
 ### Fixed
 - Quitting or starting a second StickyBot (a test build) no longer stops the other one's local model.
