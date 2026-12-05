@@ -160,10 +160,15 @@ pub fn search(items: &[Value], query: &str) -> Vec<Value> {
 pub fn note(st: &Arc<AppState>, caller: crate::tool_policy::Caller) -> String {
     let root = root(st);
     let cfg = root.cfg.lock().unwrap().clone();
-    if !shared_with(&cfg, caller) {
+    note_at(&root.paths.home, &cfg, caller)
+}
+
+/// [`note`] from the app's folder and settings (a brain that has no `AppState` at hand).
+pub fn note_at(home: &Path, cfg: &Map<String, Value>, caller: crate::tool_policy::Caller) -> String {
+    if !shared_with(cfg, caller) {
         return String::new();
     }
-    let items = load(&root.paths.home);
+    let items = load(home);
     let mut out = String::from(
         "Memory: when the user asks you to remember something about them, call memory_save with one short \
          fact in their words (they confirm it on the stick); memory_forget removes one. Never save what you \
