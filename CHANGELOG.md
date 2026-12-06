@@ -15,6 +15,12 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 ### Added
 - Press A on a stick notification to see its sender, repository or subtitle, and message. Tap A
   again to open its link on the Mac that sent it, hold A to hear the notification, or press B to close.
+- **Memory.** Tell the agent "remember that my standup is at 10:30" and confirm on the stick (A):
+  it keeps short facts about you, never your conversations. Settings → Memory lists them, and you
+  can add, edit, delete and export them, turn memory off, or keep them from the cloud brains. Saving
+  and forgetting always ask on the stick, so text the agent reads in a file can't plant a memory.
+  Every brain (local, Claude, OpenRouter) gets the remembered facts in its instructions, so "when is
+  my standup?" just works.
 - Choose what double B, triple B, A+B and hold B do in **Settings → Buttons & gestures**.
   Save a different layout on each stick, including shortcuts to stick apps, Mac apps and saved quick commands.
 

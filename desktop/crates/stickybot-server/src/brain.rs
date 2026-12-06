@@ -371,7 +371,17 @@ impl ClaudeBrain {
         // allowed list is asked for on the stick (dontAsk refuses it instead of prompting).
         a.extend(["--disallowedTools".to_string(), READ_ONLY_DENY.join(","), "--permission-mode".into(), "dontAsk".into()]);
         let folders = crate::assistant::folders_note(cfg, crate::tool_policy::Caller::Claude);
-        a.extend(["--append-system-prompt".to_string(), format!("{VOICE_READ_ONLY}\n{folders}").trim().to_string()]);
+        // the memory lives in the app's folder, the workspace's parent
+        let memory = self
+            .inner
+            .workspace
+            .parent()
+            .map(|home| crate::memory::note_at(home, cfg, crate::tool_policy::Caller::Claude))
+            .unwrap_or_default();
+        a.extend([
+            "--append-system-prompt".to_string(),
+            format!("{VOICE_READ_ONLY}\n{folders}\n{memory}").trim().to_string(),
+        ]);
         a
     }
 
