@@ -197,6 +197,37 @@ The Mac verifies the originating stick still has that binding before running the
 Opening the editor and saving a binding do not execute it. Earlier firmware omits `buttons`,
 and an earlier Mac app can still use the stick's built-in actions.
 
+### Status pages (firmware 2.10.0)
+
+`@state` has `"pages":"home,agent,apps"`: the pages a wrist flick moves through, in order. Earlier
+firmware omits it (its pages are Home, Agent, Status). Set them from the selected Mac with the
+same `expected_address` check as `@buttons`:
+
+```
+@pages list=home,today,work,agent,apps
+```
+
+| Id | Page |
+|---|---|
+| `home` | the face and the card (always in the list) |
+| `agent` | the last answer |
+| `apps` | the Launcher itself (a flick on its grid moves on to the next page) |
+| `today` | the Mac's remaining meetings today |
+| `work` | GitHub: reviews waiting, your open PRs, failing CI |
+| `status` | battery, Bluetooth, Wi-Fi, uptime |
+
+Ids are exact (no letters or prefixes), each at most once, comma-separated (`%2C` works too).
+An invalid list is refused and the saved one stays. A background Mac gets 403.
+
+The Mac's hello carries the data for two of them (firmware 2.10.0 ignores neither; earlier
+firmware ignores both):
+
+- `"today":[{"t":"10:30","title":"Standup","now":true}, …]` — up to 4 of today's meetings that
+  haven't ended, the one on now marked. Sent while the Calendar connection is on.
+- `"work":{"r":2,"m":5,"ci":1,"items":[{"t":"#12 Fix login","k":"review"}, …]}` — reviews waiting
+  for you, your open PRs, how many of them have CI failing, and up to 4 lines with
+  `k` = `review`, `ci`, `changes` or `approved`. Sent once GitHub has been looked at.
+
 ## 4. Wi-Fi settings page + OTA
 
 Off by default. Turned on per board (StickS3: menu; C3: RESET → hold BOOT;

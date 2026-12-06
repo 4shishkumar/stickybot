@@ -789,7 +789,7 @@ async fn stick_proto(State(st): State<Arc<AppState>>, body: Bytes) -> axum::Json
     let peer = st.link.connected_peer();
     let ble = peer.is_some();
     let (command, query) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-    let scoped = matches!(command, "@buttons" | "@stick-open")
+    let scoped = matches!(command, "@buttons" | "@stick-open" | "@pages")
         || (command == "@launcher"
             && (b.contains_key("expected_address")
                 || query.split('&').any(|arg| arg.split('=').next() == Some("favorites"))));
@@ -1953,6 +1953,11 @@ mod tests {
         }
         let (_, unpinned, _) = call(&app, req("POST", route, Some(json!({"line":"@stick-open app=air"})), tok)).await;
         assert_eq!(unpinned["ok"], false);
+        // the pages list is pinned the same way: no address, or another stick's, never reaches it
+        for body in [json!({"line":"@pages list=home,apps"}), json!({"line":"@pages list=home,apps", "expected_address":"OTHER"})] {
+            let (_, r, _) = call(&app, req("POST", route, Some(body), tok)).await;
+            assert_eq!((r["ok"].clone(), r["error"].as_str()), (json!(false), Some("The selected stick changed. Reload its settings.")));
+        }
         assert!(fake.stick_state()["openTile"].is_null());
         st.link.pause(true);
         for line in [line, "@launcher reset=1", "@stick-open app=air"] {

@@ -89,6 +89,8 @@ static uint32_t   latchedAt = 0;
 static bool       swallowB = false;     // a B press that dismissed an event: ignore its click
 static uint32_t   swallowBUntil = 0;
 static uint32_t   agentSeenAt = 0, talkEndedAt = 0, lastFrame = 0, promptAt = 0, pageAt = 0;
+// The Launcher opened by flicking onto the Apps page: a flick on its grid moves on to the next page
+static bool       launcherAsPage = false;
 constexpr uint32_t PAGE_RETURN_MS = 10000;  // other pages go back to Home after this
 constexpr uint32_t DOCK_IDLE_MS = 30000;    // on USB and untouched this long: the dock clock
 static bool       docked = false;
@@ -228,6 +230,29 @@ static ui::Dash readDash() {
   d.agentHeard = buddy::lastAnswer().heard;  // the Agent page shows the last good answer only
   d.agentText = buddy::lastAnswer().text;
   d.wifi = web::active() ? String(web::mode()) : "off";
+  {  // the Today / Work / Apps pages
+    const auto& t = buddy::today();
+    d.todayValid = t.valid;
+    d.todayN = t.n;
+    for (int i = 0; i < t.n; ++i) {
+      d.todayTime[i] = t.items[i].time;
+      d.todayTitle[i] = t.items[i].title;
+      d.todayNow[i] = t.items[i].now;
+    }
+    const auto& w = buddy::work();
+    d.workValid = w.valid;
+    d.workReviews = w.reviews;
+    d.workMine = w.mine;
+    d.workRed = w.red;
+    d.workN = w.n;
+    for (int i = 0; i < w.n; ++i) {
+      d.workText[i] = w.items[i].text;
+      d.workKind[i] = w.items[i].kind;
+    }
+    d.appsN = launcher::visibleLabels(d.appsLabel, 8);
+    const auto& order = settings::pageOrder();
+    ui::setPageDots(max(0, order.indexOf((pages::Id)page)), order.n);
+  }
   d.fw = FW_VERSION;
   d.uptimeS = millis() / 1000;
   d.heap = ESP.getFreeHeap();
@@ -767,7 +792,11 @@ static void screenDemo(bool portrait = true) {
   };
   // The screens with text to read (all of them have a landscape layout)
   auto reading = [&](bool moods) {
-    for (int p = 0; p < (int)ui::Page::COUNT; p++) hold(3000, [&] { ui::drawPage((ui::Page)p, d); });
+    const auto& order = settings::pageOrder();
+    for (int i = 0; i < order.n; i++) {
+      ui::setPageDots(i, order.n);
+      hold(3000, [&] { ui::drawPage((ui::Page)order.ids[i], d); });
+    }
     hold(3500, [&] { ui::drawHolding(settings::combo(), true); });
     hold(3500, [] { ui::drawTalk(true); });
     hold(2500, [] { ui::drawTalk(false); });
@@ -1139,8 +1168,14 @@ void loop() {
   if (onHome && mev == motion::Event::SHAKE) faces::toy(world::Kick::SHAKE);
   if (onHome && mev == motion::Event::LIFT) faces::toy(world::Kick::LIFT);
   if ((mev == motion::Event::FLICK_LEFT || mev == motion::Event::FLICK_RIGHT) && mode == Mode::STATUS && !comboDown) {
-    int n = (int)ui::Page::COUNT, step = mev == motion::Event::FLICK_RIGHT ? 1 : n - 1;
-    page = (ui::Page)(((int)page + step) % n);
+    // through the user's pages, in their order (Settings → Buttons & gestures → Pages); Apps is
+    // the Launcher itself, not a picture of it
+    page = (ui::Page)pages::next(settings::pageOrder(), (pages::Id)page, mev == motion::Event::FLICK_RIGHT ? 1 : -1);
+    if (page == ui::Page::APPS) {
+      launcher::open();
+      mode = Mode::LAUNCHER;
+      launcherAsPage = true;
+    }
     if (page == ui::Page::HOME) faces::toy(world::Kick::FLICK);  // flicked back to Home: a backflip
     pageAt = millis();
     lastInput = millis();
@@ -1436,7 +1471,13 @@ void loop() {
       if (agentTalking || bDictating) break;
       if (aDown) comboPress();  // works with the screen off; doesn't wake it
       if (aUp) comboRelease();
-      if (bSingle) sendEnter("button B");
+      if (bSingle && mode == Mode::STATUS && page == ui::Page::APPS && ui::awake()) {
+        // the Apps page: B opens the Launcher on it (elsewhere B is Enter)
+        launcher::open();
+        mode = Mode::LAUNCHER;
+        ui::wake(B_SCREEN_MS);
+        dirty = true;
+      } else if (bSingle) sendEnter("button B");
       if (comboDown || chord.pending) break;
       if (bDown && settings::buttonMap()[buttons::Slot::HOLD].action == actions::Do::TALK) mic::preRoll();
       if (bHold) mappedGesture(buttons::Slot::HOLD);
@@ -1470,7 +1511,20 @@ void loop() {
       if (aDown) la = launcher::pressA();
       else if (bClick) la = launcher::clickB();
       else if (bHold) la = launcher::holdB();
-      else if (mev == motion::Event::FLICK_RIGHT || mev == motion::Event::FLICK_LEFT)
+      else if ((mev == motion::Event::FLICK_RIGHT || mev == motion::Event::FLICK_LEFT) && launcherAsPage &&
+               launcher::onGrid()) {
+        // opened as the Apps page: a flick moves on through the pages (A already goes round every tile)
+        const int dir = mev == motion::Event::FLICK_RIGHT ? 1 : -1;
+        page = (ui::Page)pages::next(settings::pageOrder(), pages::Id::APPS, dir);
+        launcherAsPage = false;
+        mode = Mode::STATUS;
+        pageAt = millis();
+        lastInput = millis();
+        ui::wake(B_SCREEN_MS);
+        if (page == ui::Page::HOME) faces::toy(world::Kick::FLICK);
+        dirty = true;
+        break;
+      } else if (mev == motion::Event::FLICK_RIGHT || mev == motion::Event::FLICK_LEFT)
         la = launcher::flick(mev == motion::Event::FLICK_RIGHT ? 1 : -1);
       if (la == launcher::Action::NONE && launcher::timedOut()) la = launcher::Action::HOME;
       onLauncher(la, bHold);
@@ -1578,7 +1632,15 @@ void loop() {
   if (mode == Mode::WEB) ui::keepAwake();
   ui::tick(!messageUntil);
 
+  if (mode != Mode::LAUNCHER) {
+    launcherAsPage = false;
+    if (page == ui::Page::APPS && mode == Mode::STATUS) page = ui::Page::HOME;  // the Launcher closed
+  }
   if (!ui::awake()) page = ui::Page::HOME;  // waking the screen starts on Home
+  // a page taken out of the list while shown goes back Home
+  if (page != ui::Page::HOME && settings::pageOrder().indexOf((pages::Id)page) < 0) { page = ui::Page::HOME; dirty = true; }
+  // reading a page (any press on it) keeps it up; 10 s without input goes back Home
+  if (page != ui::Page::HOME && (A.isPressed() || B.isPressed())) pageAt = millis();
   if (page != ui::Page::HOME && millis() - pageAt > PAGE_RETURN_MS) {
     page = ui::Page::HOME;
     dirty = true;

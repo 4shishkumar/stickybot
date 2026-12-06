@@ -254,6 +254,18 @@ fn card(a: String, b: String, pinned: bool) -> MeetingCard {
     MeetingCard { card: json!({"k": CARD_KIND, "a": a, "b": b}), pinned }
 }
 
+/// The stick's Today page: the rest of today's meetings (the one on now first), at most 4:
+/// `[{"t": "10:30", "title": "Standup", "now": true}]`.
+pub fn today_page<Tz: TimeZone>(events: &[Event], s: &Settings, tz: &Tz, now: i64) -> Value {
+    let rest: Vec<Value> = today(events, s, tz, now)
+        .into_iter()
+        .filter(|e| e.end > now)
+        .take(4)
+        .map(|e| json!({"t": hhmm(tz, e.start), "title": title_of(e, 40), "now": e.start <= now}))
+        .collect();
+    Value::Array(rest)
+}
+
 /// The meeting card now, or `None`: nothing to show when no meeting is on, or the next is neither
 /// today nor within 8 h.
 ///

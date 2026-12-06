@@ -42,6 +42,12 @@ bool timedOut() { return millis() - lastInput > TIMEOUT_MS; }
 bool visible(Tile tile) { return catalog.visible.indexOf(tile) >= 0; }
 bool onGrid() { return screen_ == Screen::GRID; }
 
+int visibleLabels(String out[], int max) {
+  int n = 0;
+  for (int i = 0; i < layout_.n && n < max; ++i) out[n++] = info(layout_.tiles[i]).label;
+  return n;
+}
+
 static launcherui::QuickView quickView() {
   launcherui::QuickView v;
   v.sel = qsel;

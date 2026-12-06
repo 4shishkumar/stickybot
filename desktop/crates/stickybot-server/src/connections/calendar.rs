@@ -354,6 +354,14 @@ pub fn meeting_card(st: &AppState) -> Option<MeetingCard> {
     zoned!(cal, tz => agenda::meeting_card(&events, &s, &tz, now))
 }
 
+/// The Today page's meetings; `None` while the Calendar connection is off.
+pub fn today_page(st: &AppState) -> Option<Value> {
+    let s = connected(st)?;
+    let cal = &st.calendar;
+    let (events, now) = (cal.cache.lock().unwrap().events.clone(), cal.now());
+    Some(zoned!(cal, tz => agenda::today_page(&events, &s, &tz, now)))
+}
+
 /// The loop: reads now, then every minute or when the Calendar says it changed; in between, every
 /// [`agenda::ALERT_TICK_S`] it only checks the cached events for a due reminder (no EventKit read).
 pub fn spawn(st: Arc<AppState>) {

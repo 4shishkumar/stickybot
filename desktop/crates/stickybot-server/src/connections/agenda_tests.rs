@@ -785,3 +785,26 @@ fn a_day_with_a_clock_change_is_23_hours_and_events_keep_their_local_times() {
     let before = ev("b", "Evening", from - 90 * MIN, from - 30 * MIN);
     assert!(today(&[before], &on(), &z, from + 5 * MIN).is_empty());
 }
+
+// --- the stick's Today page -------------------------------------------------------------------
+
+#[test]
+fn today_page_lists_what_is_left_with_the_one_on_now_first() {
+    let tz = ist();
+    let now = at(&tz, "2026-11-12 10:40");
+    let events = vec![
+        ev("a", "Early", at(&tz, "2026-11-12 09:00"), at(&tz, "2026-11-12 09:30")),
+        ev("b", "Standup", at(&tz, "2026-11-12 10:30"), at(&tz, "2026-11-12 10:45")),
+        ev("c", "Design review", at(&tz, "2026-11-12 14:00"), at(&tz, "2026-11-12 15:00")),
+        ev("d", "1:1", at(&tz, "2026-11-12 16:00"), at(&tz, "2026-11-12 16:30")),
+        ev("e", "Planning", at(&tz, "2026-11-12 17:00"), at(&tz, "2026-11-12 17:30")),
+        ev("f", "Retro", at(&tz, "2026-11-12 18:00"), at(&tz, "2026-11-12 18:30")),
+        ev("g", "Tomorrow", at(&tz, "2026-11-13 10:00"), at(&tz, "2026-11-13 10:30")),
+    ];
+    let page = today_page(&events, &on(), &tz, now);
+    let rows = page.as_array().unwrap();
+    assert_eq!(rows.len(), 4); // the ended one and tomorrow's are out, then at most four
+    assert_eq!(rows[0], json!({"t": "10:30", "title": "Standup", "now": true}));
+    assert_eq!(rows[1], json!({"t": "14:00", "title": "Design review", "now": false}));
+    assert_eq!(today_page(&events, &on(), &tz, at(&tz, "2026-11-12 19:00")), json!([]));
+}

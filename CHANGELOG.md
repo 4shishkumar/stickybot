@@ -13,6 +13,11 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 ## [Unreleased]
 
 ### Added
+- **Choose the stick's pages.** Settings → Buttons & gestures → Pages picks which screens a wrist
+  flick moves through and their order. New pages: **Apps** (the Launcher itself, one flick away),
+  **Today** (the rest of today's meetings, the one on now highlighted) and **Work** (reviews
+  waiting, your PRs, failing CI). The default is Home, Agent, Apps: **Status is no longer shown by
+  default**; add it back on the Pages card.
 - Press A on a stick notification to see its sender, repository or subtitle, and message. Tap A
   again to open its link on the Mac that sent it, hold A to hear the notification, or press B to close.
 - **Memory.** Tell the agent "remember that my standup is at 10:30" and confirm on the stick (A):
