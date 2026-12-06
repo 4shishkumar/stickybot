@@ -35,6 +35,7 @@ bool   timedOut();               // 60 s without input
 bool   onGrid();                 // (not Quick settings / Faces)
 
 bool visible(Tile tile);
+int  visibleLabels(String out[], int max);  // the grid's tiles in order, for the Apps page
 OpenResult openFromAgent(Tile tile);
 // @launcher [tiles=<ids>&favorites=<ids|->] or [reset=1]: save or report the layout.
 protocol::Result command(const protocol::Args& arg);

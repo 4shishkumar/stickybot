@@ -297,9 +297,17 @@ static void statusBar(const String& left, const Dash* d, uint16_t leftColor = IN
 
 static int hintBar(actions::Id id, uint8_t flags, uint16_t bg, uint16_t accent);  // below
 
-static void pageDots(Page p) {
-  int n = (int)Page::COUNT, gap = 9, x = W / 2 - (n - 1) * gap / 2;
-  for (int i = 0; i < n; i++) canvas.fillCircle(x + i * gap, H - 7, i == (int)p ? 3 : 2, i == (int)p ? INK : LINE);
+static_assert((int)Page::HOME == (int)pages::Id::HOME && (int)Page::AGENT == (int)pages::Id::AGENT &&
+                  (int)Page::STATUS == (int)pages::Id::STATUS && (int)Page::APPS == (int)pages::Id::APPS &&
+                  (int)Page::TODAY == (int)pages::Id::TODAY && (int)Page::WORK == (int)pages::Id::WORK &&
+                  (int)Page::COUNT == pages::COUNT,
+              "ui::Page and pages::Id are cast into each other");
+static int dotIndex = 0, dotCount = 3;
+void setPageDots(int index, int count) { dotIndex = index; dotCount = count; }
+
+static void pageDots() {
+  int n = dotCount, gap = 9, x = W / 2 - (n - 1) * gap / 2;
+  for (int i = 0; i < n; i++) canvas.fillCircle(x + i * gap, H - 7, i == dotIndex ? 3 : 2, i == dotIndex ? INK : LINE);
 }
 
 static void chip(const String& s, int cx, int cy, uint16_t dot, uint16_t bg = CHIP, uint16_t fg = INK) {
@@ -961,6 +969,74 @@ static void drawAgentPage(const Dash& d) {
   }
 }
 
+// --- Apps / Today / Work pages (2.10.0) ---------------------------------------------------
+
+static void drawAppsPage(const Dash& d) {
+  statusBar("Apps", &d);
+  const int cols = orient_ != 0 ? 3 : 2, gap = 6, top = 30;
+  const int w = (W - 2 * PAD - (cols - 1) * gap) / cols, h = 28;
+  for (int i = 0; i < d.appsN; ++i) {
+    const int x = PAD + (i % cols) * (w + gap), y = top + (i / cols) * (h + gap);
+    if (y + h > H - 30) break;
+    canvas.fillRoundRect(x, y, w, h, 8, CHIP);
+    txt(ellipsize(d.appsLabel[i], F12, w - 8), x + w / 2, y + h / 2, F12, INK, middle_center);
+  }
+  txt("B  open apps", W / 2, H - 20, F9, DIM, middle_center);
+}
+
+static void drawTodayPage(const Dash& d) {
+  statusBar("Today", &d);
+  if (!d.agentLinked) return (void)txt("Agent offline", W / 2, H / 2, F12, DIM, middle_center);
+  if (!d.todayValid) {
+    txt("Connect Calendar", W / 2, H / 2 - 8, F12, DIM, middle_center);
+    txt("in StickyBot on the Mac", W / 2, H / 2 + 10, F9, FAINT, middle_center);
+    return;
+  }
+  if (!d.todayN) return (void)txt("No more meetings today", W / 2, H / 2, F12, DIM, middle_center);
+  int y = 34;
+  const int timeW = 46, room = W - 2 * PAD - timeW;
+  for (int i = 0; i < d.todayN && y < H - 24; ++i) {
+    const uint16_t c = d.todayNow[i] ? ASK : INK;
+    if (d.todayNow[i]) canvas.fillRoundRect(PAD - 4, y - 11, W - 2 * PAD + 8, 22, 6, blend(GROUND, ASK, 0.15f));
+    txt(d.todayNow[i] ? String("now") : d.todayTime[i], PAD, y, F12, d.todayNow[i] ? ASK : AGENT, middle_left);
+    txt(ellipsize(d.todayTitle[i], F12, room), PAD + timeW, y, F12, c, middle_left);
+    y += 28;
+  }
+}
+
+static uint16_t workColor(const String& k) {
+  if (k == "review" || k == "changes") return ASK;
+  if (k == "ci") return ERR;
+  if (k == "approved") return OK;
+  return DIM;
+}
+
+static void drawWorkPage(const Dash& d) {
+  statusBar("Work", &d);
+  if (!d.agentLinked) return (void)txt("Agent offline", W / 2, H / 2, F12, DIM, middle_center);
+  if (!d.workValid) {
+    txt("Sign in to GitHub", W / 2, H / 2 - 8, F12, DIM, middle_center);
+    txt("gh auth login on the Mac", W / 2, H / 2 + 10, F9, FAINT, middle_center);
+    return;
+  }
+  // three counts: reviews waiting for you, your open PRs, of them with CI failing
+  const struct { int n; const char* label; uint16_t c; } counts[3] = {
+      {d.workReviews, "reviews", d.workReviews ? ASK : DIM}, {d.workMine, "my PRs", INK}, {d.workRed, "CI red", d.workRed ? ERR : DIM}};
+  const int cw = (W - 2 * PAD) / 3;
+  for (int i = 0; i < 3; ++i) {
+    const int cx = PAD + cw * i + cw / 2;
+    txt(String(counts[i].n), cx, 42, F18, counts[i].c, middle_center);
+    txt(counts[i].label, cx, 62, F9, DIM, middle_center);
+  }
+  int y = 86;
+  for (int i = 0; i < d.workN && y < H - 22; ++i) {
+    canvas.fillCircle(PAD + 3, y, 3, workColor(d.workKind[i]));
+    txt(ellipsize(d.workText[i], F12, W - 2 * PAD - 12), PAD + 12, y, F12, INK, middle_left);
+    y += 22;
+  }
+  if (!d.workN) txt("Nothing waiting", W / 2, y + 6, F12, DIM, middle_center);
+}
+
 void drawPage(Page p, const Dash& d) {
   wide();  // landscape when held sideways
   canvas.fillScreen(GROUND);
@@ -968,9 +1044,12 @@ void drawPage(Page p, const Dash& d) {
     case Page::HOME:    faces::drawHome(d, orient_ != 0); break;
     case Page::AGENT:   drawAgentPage(d); break;
     case Page::STATUS:  drawStatus(d); break;
+    case Page::APPS:    drawAppsPage(d); break;
+    case Page::TODAY:   drawTodayPage(d); break;
+    case Page::WORK:    drawWorkPage(d); break;
     default: break;
   }
-  pageDots(p);
+  pageDots();
   if (p == Page::HOME && d.hints) hintBar(actions::Id::HOME, 0, blend(GROUND, PANEL, 0.6f), AGENT);
   canvas.pushSprite(0, 0);
 }

@@ -71,6 +71,14 @@ for other visible tiles, including Games, Remote, Presenter, Media, Faces, Quick
 Air mouse or Media screen to enable motion controls. Finish any approval or recording before
 asking the agent to switch screens.
 
+## Pages (2.10.0)
+
+A wrist flick moves through the pages chosen on **Settings → Buttons & gestures → Pages**, in that
+order (default Home, Agent, Apps; Today, Work and Status can be added). Home is always there.
+**Apps** is the Launcher itself: A next tile, B open, hold B Home, and a flick on its grid moves on
+to the next page (the Launcher's own tile pages are reached with A, which goes round them all).
+**Today** and **Work** are read-only. After 10 s away from Home the screen goes back to Home, as before.
+
 ## Part 1: screen controls (2.6.0 baseline)
 
 Abbreviations: **A** = a click of A, **hold A** = held past 0.5 s, **B** = one click of B

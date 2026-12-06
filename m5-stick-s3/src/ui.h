@@ -21,7 +21,7 @@ struct Status {
 
 // Status screen pages, switched with a flick of the wrist. Waking the screen
 // always starts on Home.
-enum class Page { HOME, AGENT, STATUS, COUNT };
+enum class Page { HOME, AGENT, STATUS, APPS, TODAY, WORK, COUNT };  // the same order as pages::Id
 
 struct Dash {
   // home
@@ -57,6 +57,17 @@ struct Dash {
   int      sessions, running, waiting;
   long     tokens;
   String   claudeMsg;
+  // Today / Work pages (2.10.0), from the agent; Apps: the Launcher's visible tiles
+  bool     todayValid = false;
+  uint8_t  todayN = 0;
+  String   todayTime[4], todayTitle[4];
+  bool     todayNow[4] = {};
+  bool     workValid = false;
+  int      workReviews = 0, workMine = 0, workRed = 0;
+  uint8_t  workN = 0;
+  String   workText[4], workKind[4];
+  uint8_t  appsN = 0;
+  String   appsLabel[8];
   // system
   String   wifi, fw;
   uint32_t uptimeS, heap;
@@ -101,6 +112,7 @@ void setTilt(float ax, float ay);
 void gravity(float& gx, float& gy);   // accelerometer (g), for the eyes following the tilt            // mic level for the live screens (call ~25x/s)
 
 void drawPage(Page p, const Dash& d);
+void setPageDots(int index, int count);  // where the page is in the user's order (the dots under it)
 void drawFaceDemo(const Dash& d, const String& caption);  // a face's demo frame (faces/demo.cpp), with a caption
 void drawHolding(const Combo& c, bool usbMic, bool wirelessMic = false);  // A held: dictation
 void drawMenu(const MenuView& m);

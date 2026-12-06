@@ -249,6 +249,18 @@ static void handleStatus() {
 
 RTC_DATA_ATTR static long tzOffset = 0;  // seconds east of UTC (survives standby)
 static HomeCard home_;
+// At most `maxBytes` of `s`, never ending inside a UTF-8 character.
+static String utf8Prefix(const char* s, size_t maxBytes) {
+  size_t n = strlen(s);
+  if (n <= maxBytes) return String(s);
+  n = maxBytes;
+  while (n && ((uint8_t)s[n] & 0xC0) == 0x80) --n;  // back off a continuation byte
+  String out;
+  out.concat(s, n);
+  return out;
+}
+static Today today_;
+static Work work_;
 static Weather wx_;
 
 
@@ -303,7 +315,7 @@ static void clearActiveView() {
   agentSeen = agentAt = lastHeard = 0;
   wmic_ = wready_ = speaks_ = speaking_ = false;
   readyPending_ = false;
-  agent_ = {}; lastAnswer_ = {}; home_ = {}; wx_ = {};
+  agent_ = {}; lastAnswer_ = {}; home_ = {}; wx_ = {}; today_ = {}; work_ = {};
   reply_.begin(0, 0);
   running_ = waiting_ = total_ = 0; tokensToday_ = 0; lastMsg_ = "";
   usbSent_ = false; ++viewChanges_;
@@ -574,6 +586,36 @@ static void handleAgent(JsonDocument& d) {
     home_.index = h["i"] | 0;
     home_.count = h["n"] | 0;
   }
+  // a hello without them (Calendar off, no GitHub yet) or with null: this Mac has none to show
+  if (d["hello"].is<int>() && !d["today"].is<JsonArray>()) today_ = Today{};
+  if (d["hello"].is<int>() && !d["work"].is<JsonObject>()) work_ = Work{};
+  if (d["today"].is<JsonArray>()) {
+    today_ = Today{};
+    for (JsonObject m : d["today"].as<JsonArray>()) {
+      if (today_.n >= 4) break;
+      TodayItem& it = today_.items[today_.n++];
+      it.time = utf8Prefix(m["t"] | "", 8);
+      it.title = utf8Prefix(m["title"] | "", 96);
+      it.now = m["now"] | false;
+    }
+    today_.valid = true;
+  }
+  if (d["work"].is<JsonObject>()) {
+    JsonObject w = d["work"];
+    work_ = Work{};
+    work_.reviews = w["r"] | 0;
+    work_.mine = w["m"] | 0;
+    work_.red = w["ci"] | 0;
+    if (w["items"].is<JsonArray>()) {
+      for (JsonObject i : w["items"].as<JsonArray>()) {
+        if (work_.n >= 4) break;
+        WorkItem& it = work_.items[work_.n++];
+        it.text = utf8Prefix(i["t"] | "", 96);
+        it.kind = utf8Prefix(i["k"] | "", 10);
+      }
+    }
+    work_.valid = true;
+  }
   if (!d["state"].is<const char*>()) return;  // just a hello
   agent_.state = d["state"].as<String>();
   agent_.heard = d["heard"] | "";
@@ -619,7 +661,7 @@ static void handle(const String& l) {
     send(hostState(), false);
     if (shared) {
       JsonDocument clean; clean["src"] = "agent";
-      for (const char* key : {"hello", "eventActions", "wmic", "wready", "speak", "buttonActions", "t", "tz", "wx", "home", "world"})
+      for (const char* key : {"hello", "eventActions", "wmic", "wready", "speak", "buttonActions", "t", "tz", "wx", "home", "world", "today", "work"})
         if (!d[key].isNull()) clean[key] = d[key];
       d = clean;
     }
@@ -904,6 +946,14 @@ String date() {
 }
 
 HomeCard homeCard() { return agentLinked() ? home_ : HomeCard{}; }
+const Today& today() {
+  static const Today none;
+  return agentLinked() ? today_ : none;
+}
+const Work& work() {
+  static const Work none;
+  return agentLinked() ? work_ : none;
+}
 const Weather& weather() {
   if (wx_.valid && millis() - wx_.at > 2 * 3600 * 1000UL) wx_.valid = false;  // agent gone for a while
   return wx_;

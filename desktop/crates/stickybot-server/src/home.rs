@@ -291,12 +291,51 @@ pub fn world(st: &AppState) -> Value {
            "claude": sessions, "pet": pet.pet_json()})
 }
 
-/// `home`, `world` and `wx` for the hello (core.py `_hello_extra`; `wmic` / `wready` come from wmic.rs).
+/// The stick's Work page: reviews waiting for you, your open PRs and how many have CI failing,
+/// and up to 4 lines (reviews first, then red CI, changes requested, approved). `None` before
+/// the first GitHub look.
+pub fn work_page(st: &AppState) -> Option<Value> {
+    let gh = st.home.gh_state.lock().unwrap().clone()?;
+    let line = |p: &Value| {
+        let t = format!("#{} {}", p["number"], p["title"].as_str().unwrap_or(""));
+        stick_text(&t).chars().take(44).collect::<String>()  // the hello stays small: it goes out every few seconds
+    };
+    let mut items = Vec::new();
+    for a in gh["asks"].as_object().into_iter().flat_map(Map::values) {
+        items.push(json!({"t": line(a), "k": "review"}));
+    }
+    let open: Vec<&Value> =
+        gh["prs"].as_object().into_iter().flat_map(Map::values).filter(|p| p["state"] == "OPEN").collect();
+    let red = |p: &Value| matches!(p["ci"].as_str(), Some("FAILURE" | "ERROR"));
+    type Keep<'a> = &'a dyn Fn(&Value) -> bool;
+    let kinds: [(&str, Keep); 3] = [
+        ("ci", &red),
+        ("changes", &|p: &Value| p["decision"] == "CHANGES_REQUESTED"),
+        ("approved", &|p: &Value| p["decision"] == "APPROVED"),
+    ];
+    for (kind, keep) in kinds {
+        for p in open.iter().filter(|p| keep(p)) {
+            items.push(json!({"t": line(p), "k": kind}));
+        }
+    }
+    items.truncate(4);
+    Some(json!({"r": gh["asks"].as_object().map_or(0, Map::len), "m": open.len(),
+                "ci": open.iter().filter(|p| red(p)).count(), "items": items}))
+}
+
+/// `home`, `world`, `wx`, and the Today / Work pages' data for the hello (core.py `_hello_extra`;
+/// `wmic` / `wready` come from wmic.rs). Firmware before 2.10.0 ignores `today` and `work`.
 pub fn hello_extra(st: &AppState) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert("home".into(), home_card(st));
     m.insert("eventActions".into(), json!(1));
     m.insert("world".into(), world(st));
+    if let Some(today) = crate::connections::calendar::today_page(st) {
+        m.insert("today".into(), today);
+    }
+    if let Some(work) = work_page(st) {
+        m.insert("work".into(), work);
+    }
     if let Some(mut wx) = st.home.weather.lock().unwrap().now.clone() {
         wx["at"] = json!(stick_text(wx["at"].as_str().unwrap_or("")));
         m.insert("wx".into(), wx);
@@ -497,6 +536,24 @@ pub fn spawn_observer(st: Arc<AppState>) -> tokio::task::JoinHandle<()> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn work_page_counts_and_lists_what_needs_you() {
+        let t = crate::talk::tests::agent("work-page", false).await;
+        assert!(work_page(&t.st).is_none()); // before the first GitHub look
+        *t.st.home.gh_state.lock().unwrap() = Some(json!({
+            "asks": {"a/b#9": {"number": 9, "title": "Update deps", "repo": "a/b"}},
+            "prs": {
+                "a/b#1": {"number": 1, "title": "Fix login", "state": "OPEN", "ci": "FAILURE", "decision": null},
+                "a/b#2": {"number": 2, "title": "Add pages", "state": "OPEN", "ci": "SUCCESS", "decision": "APPROVED"},
+                "a/b#3": {"number": 3, "title": "Old", "state": "MERGED", "ci": "FAILURE", "decision": "APPROVED"}
+            }}));
+        let w = work_page(&t.st).unwrap();
+        assert_eq!((w["r"].as_u64(), w["m"].as_u64(), w["ci"].as_u64()), (Some(1), Some(2), Some(1)));
+        let items: Vec<(&str, &str)> =
+            w["items"].as_array().unwrap().iter().map(|i| (i["k"].as_str().unwrap(), i["t"].as_str().unwrap())).collect();
+        assert_eq!(items, [("review", "#9 Update deps"), ("ci", "#1 Fix login"), ("approved", "#2 Add pages")]);
+    }
+
     use super::*;
     use crate::net::FakeHttp;
     use futures_util::future::BoxFuture;

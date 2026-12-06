@@ -60,6 +60,8 @@ static String buttonState() {
   return out + "}";
 }
 
+static String pageState() { return "\"pages\":" + q(pages::pack(settings::pageOrder()).c_str()); }
+
 static String stateJson() {
   Combo c = settings::combo();
   String j = "\"proto\":1,\"board\":\"" STICK_BOARD "\",\"fw\":\"" FW_VERSION "\"";
@@ -85,6 +87,7 @@ static String stateJson() {
   j += "," + air::stateJson();  // 2.5.0: the remote modes (air mouse / presenter / media) and their settings
   j += "," + ir::stateJson();           // 2.5.0: the IR remote (its devices: @ir list)
   j += "," + buttonState();
+  j += "," + pageState();
   j += "," + launcher::stateJson();     // 2.5.1: the Launcher's tiles, as letters (@launcher)
   j += String(",\"wirelessMic\":") + (settings::wirelessMic() ? "true" : "false");
   j += String(",\"ota\":1,\"otaPending\":") + (ota::pendingVerify() ? "true" : "false");  // Bluetooth update (1.8.0+)
@@ -128,6 +131,13 @@ Result run(const String& action, const Args& arg) {
     if (error != buttons::ParseError::NONE) return fail("Invalid button binding");
     if (!settings::saveButtonMap(next)) return fail("Could not save buttons", 500);
     return ok(buttonState());
+  }
+  if (action == "pages") {
+    const String list = arg("list");
+    pages::Order next;
+    if (!list.length() || !pages::parse(list.c_str(), list.length(), next)) return fail("Invalid page list");
+    if (!settings::savePageOrder(next)) return fail("Could not save pages", 500);
+    return ok(pageState());
   }
   if (action == "keys")  return ok(keysJson());
   if (action == "hosts") {
