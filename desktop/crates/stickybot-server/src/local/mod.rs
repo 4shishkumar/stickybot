@@ -140,7 +140,8 @@ impl Inner {
             let cfg = owner.cfg.lock().unwrap().clone();
             crate::assistant::folders_note(&cfg, crate::tool_policy::Caller::Local)
         };
-        std::fs::write(root.join("config/prompts/system.md"), format!("{SYSTEM}\n{folders}\nToday is {now}."))
+        let memory = crate::memory::note(st, crate::tool_policy::Caller::Local);
+        std::fs::write(root.join("config/prompts/system.md"), format!("{SYSTEM}\n{folders}\n{memory}\nToday is {now}."))
             .map_err(|e| e.to_string())?;
         let mcp = proxy::Mcp {
             port: st.port,

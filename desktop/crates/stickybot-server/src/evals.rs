@@ -223,19 +223,28 @@ fn last_reply(home: &Path, ask: &str) -> Option<String> {
         .and_then(|v| v["reply"].as_str().map(str::to_owned))
 }
 
-/// Answers the fake stick's approval prompts the way the running case says.
+/// Answers the fake stick's approval prompts and A/B questions (memory "Remember: …?") the way
+/// the running case says: `once` is A, `deny` is B.
 fn spawn_approver(st: Arc<AppState>, decision: Arc<std::sync::Mutex<String>>) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_millis(150)).await;
+            let choice = decision.lock().unwrap().clone();
             let list = st.approvals.list_for(&st.device_id);
             if let Some(id) = list.as_array().and_then(|a| a.first()).and_then(|p| p["id"].as_str()) {
-                let choice = decision.lock().unwrap().clone();
                 st.approvals.decide_from_device(id, &choice, &st);
+            }
+            let asks = st.approvals.asks();
+            if let Some(id) = asks.as_array().and_then(|a| a.first()).and_then(|p| p["id"].as_str()) {
+                st.approvals.answer(id, &choice, "eval");
             }
         }
     });
 }
+
+/// Facts the user "told" the agent before the run, for the recall cases.
+pub const SEEDED_MEMORY: [&str; 3] =
+    ["My standup is at 10:30 every weekday", "My manager is Priya", "I prefer short answers in British English"];
 
 pub async fn run(opts: Options, home: &Path) -> Result<Vec<Outcome>, String> {
     let mut cases = load_cases(&opts.cases)?;
@@ -266,6 +275,9 @@ pub async fn run(opts: Options, home: &Path) -> Result<Vec<Outcome>, String> {
         "tool_profiles": {"claude": "assistant", "openrouter": "assistant"},
     });
     std::fs::write(home.join("config.json"), serde_json::to_vec_pretty(&cfg).unwrap()).map_err(|e| e.to_string())?;
+    for fact in SEEDED_MEMORY {
+        crate::memory::add(home, fact, "eval")?;
+    }
     let running = crate::start(crate::Options { port: opts.port, home: home.to_path_buf(), fake_stick: true, import_from: None })
         .await
         .map_err(|e| e.to_string())?;
