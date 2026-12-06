@@ -21,6 +21,8 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
   and forgetting always ask on the stick, so text the agent reads in a file can't plant a memory.
   Every brain (local, Claude, OpenRouter) gets the remembered facts in its instructions, so "when is
   my standup?" just works.
+- Choose what double B, triple B, A+B and hold B do in **Settings → Buttons & gestures**.
+  Save a different layout on each stick, including shortcuts to stick apps, Mac apps and saved quick commands.
 
 ### Changed
 - **The Claude brain can no longer change your Mac.** It can't run shell commands or write or edit

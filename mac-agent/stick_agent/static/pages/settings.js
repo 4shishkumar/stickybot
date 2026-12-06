@@ -4,6 +4,7 @@ import {brainPanel, pickedModel} from "../brain.js";
 import {componentsPanel} from "../components.js";
 import {mcpPanel} from "../mcp.js";
 import {updatesPanel} from "../updates.js";
+import {buttonSettingsLink} from "./buttons.js";
 import {macVoiceFields} from "../mac_voice.js";
 import {memoryPanel} from "../memory.js";
 
@@ -12,7 +13,7 @@ export const subtitle = "How the agent behaves. Changes apply right away once yo
 
 const SOURCES = [["facts", "Fun facts"], ["hn", "Hacker News"], ["onthisday", "On this day"], ["wikipedia", "Wikipedia featured article"]];
 let root = null, cfg = null, unsub = null, unsubBrain = null;
-let macVoice = null;
+let macVoice = null, buttonsLink = null;
 let memory = null;
 let renderVersion = 0;
 
@@ -46,8 +47,10 @@ export async function render(el) {
     if (!Array.isArray(vs)) return;
     for (const v of vs) voice.appendChild(h("option", {value: v.name, selected: c.speak_voice === v.name}, `${v.name} (${v.lang})`));
   });
+  buttonsLink?.leave();
+  buttonsLink = buttonSettingsLink();
   root.append(
-    card("Your stick", stickPicker()),
+    card("Your stick", stickPicker(), buttonsLink.el),
     card("Brain", brainPanel(c), brainStatus()),
     memory ? card("Memory", memory.el) : null,
     card("Claude Code",
@@ -117,6 +120,8 @@ export function leave() {
   macVoice = null;
   memory?.leave();
   memory = null;
+  buttonsLink?.leave();
+  buttonsLink = null;
   if (unsub) unsub();
   if (unsubBrain) unsubBrain();
   unsub = unsubBrain = null;
