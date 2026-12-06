@@ -23,6 +23,8 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
   my standup?" just works.
 - Choose what double B, triple B, A+B and hold B do in **Settings → Buttons & gestures**.
   Save a different layout on each stick, including shortcuts to stick apps, Mac apps and saved quick commands.
+- Put favorite stick apps first in the Launcher from the dashboard, or ask the agent to open one.
+  Air mouse and Media wait for a button press before enabling motion controls when opened by voice.
 
 ### Changed
 - **The Claude brain can no longer change your Mac.** It can't run shell commands or write or edit
