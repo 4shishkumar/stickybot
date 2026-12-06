@@ -1,6 +1,7 @@
 // Persistent settings in NVS flash. Survives power-off and re-flashing
 // (`pio run -t upload`); wiped by `pio run -t erase`.
 #pragma once
+#include "logic/pages.h"
 #include "combo.h"
 #include "logic/button_map.h"
 
@@ -10,6 +11,9 @@ constexpr uint8_t SLOTS = 3;
 
 void   begin();
 const buttons::Table& buttonMap();
+// The status screen's pages and their order (logic/pages.h), Home always among them
+const pages::Order& pageOrder();
+bool savePageOrder(const pages::Order& next);
 bool saveButtonMap(const buttons::Table& next);
 
 Combo  combo();

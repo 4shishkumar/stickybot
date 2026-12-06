@@ -106,6 +106,18 @@ struct HomeCard {
 };
 HomeCard homeCard();               // kind "" when the agent is offline
 
+// The Today page (firmware 2.10.0): the Mac's meetings for today, the next first.
+// {"today":[{"t":"10:30","title":"Standup","now":true}, ...]} (up to 4)
+struct TodayItem { String time, title; bool now = false; };
+struct Today { TodayItem items[4]; uint8_t n = 0; bool valid = false; };
+const Today& today();              // valid false when the agent is offline or hasn't sent it
+
+// The Work page: GitHub at a glance. {"work":{"r":2,"m":5,"ci":1,"items":[{"t":"#12 Fix login","k":"review"}]}}
+// r: reviews waiting for you, m: your open PRs, ci: of those with CI failing; k: review|ci|changes|approved|open
+struct WorkItem { String text, kind; };
+struct Work { int reviews = 0, mine = 0, red = 0; WorkItem items[4]; uint8_t n = 0; bool valid = false; };
+const Work& work();
+
 struct Weather {
   bool   valid = false;
   int    temp = 0, hi = 0, lo = 0;  // °C
