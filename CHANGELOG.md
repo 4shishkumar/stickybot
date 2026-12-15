@@ -12,6 +12,11 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Fixed
+- **M5StickC Plus2:** the firmware no longer restarts in a loop at start-up. Its 2 MB PSRAM was never
+  switched on, so the screen, Bluetooth and sound buffers ran the internal memory out. Boards
+  without an IR receiver also skip the IR-learning buffers.
+
 ## [2.9.0] - 2026-12-15
 
 ### Added

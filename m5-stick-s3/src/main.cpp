@@ -917,6 +917,7 @@ void setup() {
   Serial.begin(115200);
 
   settings::begin();
+  Serial.printf("memory: heap %u, PSRAM %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize());
   air::begin();
   faces::begin();
   faces::select(settings::face());

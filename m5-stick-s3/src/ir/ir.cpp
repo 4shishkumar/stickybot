@@ -4,6 +4,7 @@
 #include "pins.h"
 #include "rmt.h"
 #include "store.h"
+#include "../board.h"
 #include "../buddy.h"
 #include "../netlog.h"
 #include "../logic/ir_codec.h"
@@ -472,9 +473,14 @@ void begin() {
   store::begin();
   txRaw = (uint16_t*)bigBuf(ircodec::MAX_RAW * sizeof(uint16_t));
   frame = (uint16_t*)bigBuf(ircodec::MAX_RAW * sizeof(uint16_t));
-  capBuf = (uint16_t*)bigBuf(ircodec::MAX_RAW * sizeof(uint16_t));
   codeBuf = (char*)bigBuf(CODE_MAX);
-  learnerP = new (bigBuf(sizeof(irlearn::Learner))) irlearn::Learner();
+  // learning needs a receiver: a board without one (the Plus2) keeps that memory
+  if (board::HAS_IR_RX) {
+    capBuf = (uint16_t*)bigBuf(ircodec::MAX_RAW * sizeof(uint16_t));
+    void* mem = bigBuf(sizeof(irlearn::Learner));
+    if (mem) learnerP = new (mem) irlearn::Learner();
+  }
+  if (!txRaw || !frame || !codeBuf) Serial.println("ir: not enough memory, the remote is off");
 }
 
 void loop() {
