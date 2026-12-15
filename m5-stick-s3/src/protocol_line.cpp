@@ -111,6 +111,17 @@ Result runLine(const String& line, Source source, OpenTile openTile) {
     return {403, "{\"ok\":false,\"error\":\"Select this Mac on the stick first\"}"};
   if (action == "launcher" && !launcherQuery(query)) return {400, "{\"ok\":false,\"error\":\"Invalid launcher settings\"}"};
   if (action == "buttons" && !buttonQuery(query)) return {400, "{\"ok\":false,\"error\":\"Invalid button map\"}"};
+  // "@pages list=home,agent,apps": the one argument (commas may arrive as %2C); the decoded list
+  // is checked exactly by pages::parse
+  if (action == "pages") {
+    if (source == Source::BackgroundBluetooth) return {403, "{\"ok\":false,\"error\":\"Select this Mac on the stick first\"}"};
+    if (!query.startsWith("list=") || query.length() <= 5 || query.length() > 5 + 96) return {400, "{\"ok\":false,\"error\":\"Invalid page list\"}"};
+    for (size_t i = 5; i < query.length(); ++i) {
+      const char c = query[i];
+      if (!((c >= 'a' && c <= 'z') || c == ',' || c == '%' || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
+        return {400, "{\"ok\":false,\"error\":\"Invalid page list\"}"};
+    }
+  }
   if (action == "ir") {  // "@ir send dev=tv btn=volume up" -> op=send&dev=tv&btn=volume%20up
     std::string q(query.length() * 3 + 16, '\0');
     if (irnames::normalizeQuery(query.c_str(), &q[0], q.size()) || !query.length()) query = q.c_str();

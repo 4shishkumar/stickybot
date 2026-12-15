@@ -65,6 +65,17 @@ void mapping_writes_require_one_unambiguous_value_per_gesture() {
   TEST_ASSERT_EQUAL(200, protocol::runLine("@buttons bh=talk&b3=app%3AMy%20App&ab=reply&b2=launcher",
                                           protocol::Source::Bluetooth).status);
 }
+void page_lists_take_one_list_from_the_selected_mac() {
+  using protocol::Source;
+  const int before = executions;
+  for (const char* line : {"@pages list=home,agent,apps", "@pages list=home%2Ctoday%2Cwork"})
+    TEST_ASSERT_EQUAL(200, protocol::runLine(line, Source::Bluetooth).status);
+  for (const char* line : {"@pages", "@pages list=", "@pages lst=home", "@pages list=home;agent", "@pages list=home&x=1",
+                           "@pages list=Home"})
+    TEST_ASSERT_EQUAL(400, protocol::runLine(line, Source::Bluetooth).status);
+  TEST_ASSERT_EQUAL(403, protocol::runLine("@pages list=home", Source::BackgroundBluetooth).status);
+  TEST_ASSERT_EQUAL(before + 2, executions);
+}
 void launcher_query_preserves_absent_and_rejects_ambiguous_favorites() {
   using protocol::Source;
   for (const char* line : {"@launcher", "@launcher reset=1", "@launcher tiles=air,remote",
@@ -123,5 +134,6 @@ int main(int, char**) {
   RUN_TEST(serial_can_forget_one_or_all_hosts);
   RUN_TEST(bluetooth_host_queries_and_mode_changes_still_dispatch);
   RUN_TEST(malformed_commands_never_dispatch_and_ir_keeps_its_normalization);
+  RUN_TEST(page_lists_take_one_list_from_the_selected_mac);
   return UNITY_END();
 }

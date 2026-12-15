@@ -441,3 +441,8 @@ body.install-mode .page { max-width: 780px; margin: 0 auto; padding-top: 28px; }
 .memory-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .memory-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 8px; }
 .memory-row .memory-text { flex: 1; overflow-wrap: anywhere; }
+
+/* Buttons & gestures → Pages */
+.page-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.page-row { display: grid; grid-template-columns: 9rem 1fr auto auto; align-items: center; gap: 8px; }
+@media (max-width: 520px) { .page-row { grid-template-columns: 1fr auto auto; } .page-row > .small { display: none; } }

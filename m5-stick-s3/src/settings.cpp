@@ -8,6 +8,7 @@ namespace settings {
 static Preferences prefs;
 static Combo current;
 static buttons::Table buttonMap_;
+static pages::Order pageOrder_ = pages::defaults();
 
 static String getStr(const char* key, const char* def = "") {
   return prefs.isKey(key) ? prefs.getString(key) : String(def);
@@ -18,12 +19,27 @@ void begin() {
   buttonMap_ = buttons::defaults();
   char record[buttons::MAX_RECORD_BYTES + 1];
   if (prefs.isKey("buttons") && prefs.getString("buttons", record, sizeof(record))) buttons::unpack(record, buttonMap_);
+  pageOrder_ = pages::defaults();
+  if (prefs.isKey("pages")) {  // a bad record keeps the defaults
+    const String saved = prefs.getString("pages");
+    pages::parse(saved.c_str(), saved.length(), pageOrder_);
+  }
   current.mods = prefs.getUChar("mods", KEY_MOD_LALT | KEY_MOD_LGUI);  // default: Option+Cmd
   current.key  = prefs.getUChar("key", 0);
   if (!current.valid()) current.mods = KEY_MOD_LALT | KEY_MOD_LGUI;
 }
 
 const buttons::Table& buttonMap() { return buttonMap_; }
+
+const pages::Order& pageOrder() { return pageOrder_; }
+
+bool savePageOrder(const pages::Order& next) {
+  if (next == pageOrder_) return true;
+  const std::string record = pages::pack(next);
+  if (prefs.putString("pages", record.c_str()) != record.size()) return false;
+  pageOrder_ = next;
+  return true;
+}
 
 bool saveButtonMap(const buttons::Table& next) {
   const std::string record = buttons::pack(next);

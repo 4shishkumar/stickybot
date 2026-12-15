@@ -4,7 +4,20 @@ import {h, card, field, proto, store, deviceApi, deviceId} from "../lib.js";
 import {TILES} from "./stick_layout.js";
 
 export const title = "Buttons & gestures";
-export const subtitle = "Choose what the buttons do on this stick.";
+export const subtitle = "Choose what the buttons do on this stick, and which pages a flick shows.";
+
+// The status screen's pages (firmware 2.10.0, logic/pages.h): which, and in what order. Home stays.
+export const PAGES = [["home", "Home", "The face and the card"], ["agent", "Agent", "The last answer"],
+  ["apps", "Apps", "The Launcher, one flick away"], ["today", "Today", "Today's meetings (Calendar connection)"],
+  ["work", "Work", "Reviews waiting, your PRs, failing CI"], ["status", "Status", "Battery, Bluetooth, Wi-Fi"]];
+
+// The saved list ("home,agent,apps") -> the editor's rows: shown ones first in their order, then the rest.
+export function pageRows(saved) {
+  const shown = String(saved || "").split(",").filter(id => PAGES.some(([p]) => p === id));
+  const rest = PAGES.map(([id]) => id).filter(id => !shown.includes(id));
+  return [...shown.map(id => ({id, on: true})), ...rest.map(id => ({id, on: false}))];
+}
+export const pageList = rows => rows.filter(r => r.on || r.id === "home").map(r => r.id).join(",");
 export const actions = () => [h("a", {class: "btn", href: "#settings"}, "Back to Settings")];
 
 const GESTURES = [["b2", "Double-press B"], ["b3", "Triple-press B"], ["ab", "A + B"], ["bh", "Hold B"]];
@@ -56,7 +69,8 @@ function watchBindings(target, changed) {
     // A generic @state request can fall back to USB. Button writes are Bluetooth-only
     // so a fallback reply must never enable the editor.
     const source = r.device_address;
-    changed(r.ok && r.via === "ble" && typeof source === "string" && source ? readBindings(r.reply) : null, source);
+    const ok = r.ok && r.via === "ble" && typeof source === "string" && source;
+    changed(ok ? readBindings(r.reply) : null, source, ok ? r.reply : null);
   }
   function reset() {
     ++sequence;
@@ -93,10 +107,12 @@ export function render(root) {
   const target = deviceApi();
   const content = h("div", {class: "empty"}, "Reading the stick’s buttons…");
   root.appendChild(content);
-  let saved, savedAddress, revision = 0;
+  let saved, savedAddress, savedPages = null, revision = 0;
   const current = version => revision === version && deviceId() === target.id;
-  function show(values, source) {
-    if (savedAddress === source && JSON.stringify(saved) === JSON.stringify(values)) return;
+  function show(values, source, reply) {
+    if (savedAddress === source && JSON.stringify(saved) === JSON.stringify(values) &&
+        savedPages === (reply?.pages ?? null)) return;
+    savedPages = reply?.pages ?? null;
     savedAddress = source;
     saved = values;
     const version = ++revision;
@@ -189,7 +205,50 @@ export function render(root) {
     display(values);
     content.replaceChildren(card(store.status.stick?.name || "Stick buttons", ...rows, names,
       h("p", {class: "small dim"}, "Talk on a click starts recording. Press B again to send."),
-      h("div", {class: "row"}, save, message)));
+      h("div", {class: "row"}, save, message)),
+      ...(typeof savedPages === "string" ? [pagesCard(savedPages)] : []));
+    function pagesCard(initial) {
+      let rows = pageRows(initial), saving = false;
+      const list = h("div", {class: "page-list"});
+      const savePages = h("button", {class: "btn primary", type: "button"}, "Save pages");
+      const status = h("span", {role: "status", class: "small dim", "aria-live": "polite"});
+      function draw() {
+        list.replaceChildren(...rows.map((r, i) => {
+          const [, label, about] = PAGES.find(([id]) => id === r.id);
+          const box = h("input", {type: "checkbox", checked: r.on || r.id === "home", disabled: r.id === "home" || saving,
+            "aria-label": "Show " + label});
+          box.addEventListener("change", () => { r.on = box.checked; draw(); });
+          const up = h("button", {class: "btn small", type: "button", disabled: i === 0 || saving, "aria-label": "Move " + label + " up"}, "↑");
+          up.addEventListener("click", () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
+          const down = h("button", {class: "btn small", type: "button", disabled: i === rows.length - 1 || saving,
+            "aria-label": "Move " + label + " down"}, "↓");
+          down.addEventListener("click", () => { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
+          return h("div", {class: "page-row"}, h("label", {class: "switch"}, box, h("span", null, label)),
+            h("span", {class: "small dim"}, about), up, down);
+        }));
+        savePages.disabled = saving || pageList(rows) === initial;
+      }
+      savePages.addEventListener("click", async () => {
+        if (savePages.disabled) return;
+        saving = true; draw(); status.textContent = "Saving…";
+        const wanted = pageList(rows);
+        const r = await proto("pages", {list: wanted}, target, source);
+        if (!current(version)) return;
+        saving = false;
+        if (!(r.ok && r.device_address === source && r.reply?.pages === wanted)) {
+          status.textContent = r.error || "The stick did not confirm the pages. Try again.";
+          draw();
+          return;
+        }
+        initial = wanted;
+        savedPages = wanted;
+        status.textContent = "Saved to stick.";
+        draw();
+      });
+      draw();
+      return card("Pages", h("p", {class: "small dim"}, "Flick the stick to move between these pages. Home is always there."),
+        list, h("div", {class: "row"}, savePages, status));
+    }
   }
   const watch = watchBindings(target, show);
   stop = () => { ++revision; watch.leave(); };
