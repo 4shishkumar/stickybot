@@ -124,6 +124,16 @@ jobs:
           cat dist/manifest.json
           (cd dist && sha256sum ./*)
 
+      # The M5StickC Plus2 (classic ESP32): the same sources, its own bundle, published as plus2-*
+      # assets next to the StickS3's (the app's USB updater flashes it; its manifest names the board).
+      - name: Firmware — M5StickC Plus2 build and bundle
+        run: |
+          (cd m5-stick-s3 && pio run -e stickc_plus2)
+          python m5-stick-s3/tools/make_release.py --board m5-stickc-plus2 --out dist-plus2 \
+            --release "$GITHUB_REF_NAME" --agent-version "${{ steps.version.outputs.version }}"
+          for f in dist-plus2/*; do cp "$f" "dist/plus2-$(basename "$f")"; done
+          cat dist/plus2-manifest.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -344,6 +354,7 @@ jobs:
           set -- --title "StickyBot $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
           if [ "$PRERELEASE" = true ]; then set -- "$@" --prerelease; fi
           set -- "$@" dist/manifest.json dist/bootloader.bin dist/partitions.bin dist/boot_app0.bin dist/app.bin "dist/$ZIP"
+          for f in dist/plus2-*; do [ -f "$f" ] && set -- "$@" "$f"; done
           # the signed update, its signature and latest.json, when the build made them
           if [ "$UPDATER" = true ]; then set -- "$@" "dist/$TARBALL" "dist/$TARBALL.sig" dist/latest.json; fi
           gh release create "$GITHUB_REF_NAME" "$@"
