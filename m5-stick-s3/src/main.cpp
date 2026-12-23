@@ -181,8 +181,16 @@ static void webLines(String out[], int& n) {
   }
 }
 
-static ui::Dash readDash() {
-  ui::Dash d;
+// The loop task's stack (the default is 8 KB): the screens draw through deep call chains (faces,
+// fonts, the dock clock) on top of the BLE handling. 16 KB leaves room to spare.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
+// The screen's data, filled in place: one static copy, never a fresh one on the loop task's stack
+// for each frame (the dock clock draws deep enough that a ~1 KB copy overflowed it, 2.10.0).
+static ui::Dash dash_;
+static const ui::Dash& readDash() {
+  dash_ = ui::Dash{};
+  ui::Dash& d = dash_;
   d.combo = settings::combo();
   d.slot = hid::slot();
   hid::Bt bt = hid::state();
@@ -918,6 +926,13 @@ void setup() {
 
   settings::begin();
   Serial.printf("memory: heap %u, PSRAM %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getPsramSize());
+  {  // why the last start happened: a crash says PANIC (or a watchdog), so a loop like 2.10.0's shows on USB
+    static const char* why[] = {"unknown", "power on", "external", "software", "PANIC", "interrupt watchdog",
+                                "task watchdog", "watchdog", "deep sleep", "brownout", "sdio", "usb", "jtag",
+                                "efuse", "power glitch", "cpu lockup"};
+    const int r = (int)esp_reset_reason();
+    Serial.printf("last reset: %s\n", r >= 0 && r < 16 ? why[r] : "?");
+  }
   air::begin();
   faces::begin();
   faces::select(settings::face());
